@@ -16,6 +16,13 @@ function useMediaQuery(query) {
   return matches;
 }
 
+const CheckNotes = ({ notes }) => notes ? (
+  <details style={{ marginTop: 8 }}>
+    <summary style={{ cursor: "pointer", fontWeight: 700 }}>See what was checked and anything flagged</summary>
+    <div style={{ whiteSpace: "pre-wrap", marginTop: 8, maxHeight: 260, overflowY: "auto" }}>{notes}</div>
+  </details>
+) : null;
+
 export default function App() {
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
@@ -34,6 +41,7 @@ export default function App() {
   const [verificationRan, setVerificationRan] = useState(false);
   const [verificationType, setVerificationType] = useState("");
   const [computationalPassed, setComputationalPassed] = useState(null);
+  const [verificationNotes, setVerificationNotes] = useState("");
   const [remaining, setRemaining] = useState(null);
   const [limit, setLimit] = useState(null);
 
@@ -43,6 +51,20 @@ export default function App() {
   const [pwInput, setPwInput] = useState("");
   const [authChecking, setAuthChecking] = useState(false);
   const [authError, setAuthError] = useState("");
+
+  // Returning subscribers skip the code screen, so load their remaining count.
+  useEffect(() => {
+    const saved = localStorage.getItem("toolkit_password");
+    if (!unlocked || !saved) return;
+    fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: saved }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) { setRemaining(d.remaining); setLimit(d.limit); } })
+      .catch(() => {});
+  }, []);
 
   const tryUnlock = async () => {
     if (!pwInput.trim() || authChecking) return;
@@ -61,8 +83,10 @@ export default function App() {
         setRemaining(data.remaining);
         setLimit(data.limit);
         setUnlocked(true);
+      } else if (r.status === 401) {
+        setAuthError("That access code did not match. Check it and try again.");
       } else {
-        setAuthError("Incorrect password. Try again.");
+        setAuthError("We could not check your code right now. Try again in a minute.");
       }
     } catch (err) {
       setAuthError("Connection error. Try again.");
@@ -101,7 +125,7 @@ export default function App() {
           localStorage.removeItem("toolkit_unlocked");
           localStorage.removeItem("toolkit_password");
           setUnlocked(false);
-          setError("That password is no longer valid. Please re-enter.");
+          setError("That access code is no longer valid. Please re-enter.");
           return;
         }
         if (json.error.code === "LIMIT_REACHED") {
@@ -116,6 +140,7 @@ export default function App() {
       setVerificationRan(json.verificationRan);
       setVerificationType(json.verificationType || "");
       setComputationalPassed(json.computationalPassed);
+      setVerificationNotes(json.verificationNotes || "");
       if (json.remaining !== undefined) setRemaining(json.remaining);
       if (json.limit !== undefined) setLimit(json.limit);
     } catch (e) {
@@ -388,13 +413,14 @@ export default function App() {
                 )}
                 {verificationRan && computationalPassed !== false && (
                   <><strong style={{ color: NAVY }}>
-                    {verificationType === "both" ? "Facts and math both verified before writing this lesson." : verificationType === "math" ? "Math independently verified using two methods before writing this lesson." : "Facts verified via web search before writing this lesson."}
+                    {verificationType === "both" ? "Facts checked by web search and math solved two ways before writing this lesson." : verificationType === "math" ? "Math solved two ways before writing this lesson." : "Facts checked by web search before writing this lesson."}
                   </strong></>
                 )}
+              {verificationRan && <CheckNotes notes={verificationNotes} />}
               </div>
               <div style={{ background: "rgba(201,168,76,0.08)", border: `1px solid ${GOLD}`, borderRadius: 10, padding: "14px 16px", marginTop: 12, fontSize: 13, color: "#444", lineHeight: 1.6 }}>
                 <strong style={{ color: NAVY }}>Need differentiation strategies for this lesson?</strong> Paste this lesson plan into the{" "}
-                <a href="https://differentiation-helper.vercel.app" target="_blank" rel="noopener noreferrer" style={{ color: NAVY, fontWeight: 700, textDecoration: "underline" }}>
+                <a href="https://diffhelp.4thdmc.space/" target="_blank" rel="noopener noreferrer" style={{ color: NAVY, fontWeight: 700, textDecoration: "underline" }}>
                   Differentiation Helper
                 </a>{" "}
                 to get specific adaptations for struggling learners, advanced students, and different learning styles.
@@ -545,14 +571,15 @@ export default function App() {
               )}
               {verificationRan && computationalPassed !== false && (
                 <><strong style={{ color: NAVY }}>
-                  {verificationType === "both" ? "Facts and math both verified before writing this lesson." : verificationType === "math" ? "Math independently verified using two methods before writing this lesson." : "Facts verified via web search before writing this lesson."}
+                  {verificationType === "both" ? "Facts checked by web search and math solved two ways before writing this lesson." : verificationType === "math" ? "Math solved two ways before writing this lesson." : "Facts checked by web search before writing this lesson."}
                 </strong></>
               )}
+              {verificationRan && <CheckNotes notes={verificationNotes} />}
             </div>
 
             <div style={{ background: "rgba(201,168,76,0.08)", border: `1px solid ${GOLD}`, borderRadius: 10, padding: "14px 16px", marginTop: 12, fontSize: 13, color: "#444", lineHeight: 1.6 }}>
               <strong style={{ color: NAVY }}>Need differentiation strategies for this lesson?</strong> Paste this lesson plan into the{" "}
-              <a href="https://differentiation-helper.vercel.app" target="_blank" rel="noopener noreferrer" style={{ color: NAVY, fontWeight: 700, textDecoration: "underline" }}>
+              <a href="https://diffhelp.4thdmc.space/" target="_blank" rel="noopener noreferrer" style={{ color: NAVY, fontWeight: 700, textDecoration: "underline" }}>
                 Differentiation Helper
               </a>{" "}
               to get specific adaptations for struggling learners, advanced students, and different learning styles.

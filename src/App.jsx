@@ -16,6 +16,30 @@ function useMediaQuery(query) {
   return matches;
 }
 
+const MathCheck = ({ check }) => {
+  if (!check) return null;
+  if (check.status === "unfinished") {
+    return <div style={{ marginTop: 8 }}><strong>The final number check did not finish.</strong> Check the calculations before using with students.</div>;
+  }
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div>
+        Final number check: {check.checked} calculated {check.checked === 1 ? "answer" : "answers"} recalculated
+        {check.corrected > 0 ? `, ${check.corrected} corrected before you saw it` : ""}.
+        {check.unreadable > 0 ? ` ${check.unreadable} could not be checked by calculator.` : ""}
+      </div>
+      {check.wrong.length > 0 && (
+        <div style={{ marginTop: 6, color: "#b35900", background: "#fff4e5", borderRadius: 6, padding: "8px 10px" }}>
+          <strong>Fix these before using with students:</strong>
+          {check.wrong.map((w, i) => (
+            <div key={i}>"{w.quote}" should be {w.correct}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const CheckNotes = ({ notes }) => notes ? (
   <details style={{ marginTop: 8 }}>
     <summary style={{ cursor: "pointer", fontWeight: 700 }}>See what was checked and anything flagged</summary>
@@ -42,6 +66,7 @@ export default function App() {
   const [verificationType, setVerificationType] = useState("");
   const [computationalPassed, setComputationalPassed] = useState(null);
   const [verificationNotes, setVerificationNotes] = useState("");
+  const [mathCheck, setMathCheck] = useState(null);
   const [remaining, setRemaining] = useState(null);
   const [limit, setLimit] = useState(null);
 
@@ -141,6 +166,7 @@ export default function App() {
       setVerificationType(json.verificationType || "");
       setComputationalPassed(json.computationalPassed);
       setVerificationNotes(json.verificationNotes || "");
+      setMathCheck(json.mathCheck || null);
       if (json.remaining !== undefined) setRemaining(json.remaining);
       if (json.limit !== undefined) setLimit(json.limit);
     } catch (e) {
@@ -385,8 +411,8 @@ export default function App() {
               </button>
               <div style={{ textAlign: "center", color: "rgba(255,255,255,0.35)", fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
                 {loading
-                  ? "This can take up to a minute or two — it's running multiple accuracy checks behind the scenes. No need to refresh or click again."
-                  : "Generation includes built-in fact and math verification, so it may take longer than a typical AI tool (up to ~60-90 seconds)."}
+                  ? "This can take 2 to 3 minutes — it's running multiple accuracy checks behind the scenes. No need to refresh or click again."
+                  : "Generation includes built-in fact and math verification, so it may take longer than a typical AI tool (up to 3 minutes)."}
               </div>
             </div>
           </div>
@@ -409,13 +435,14 @@ export default function App() {
               }}>
                 {!verificationRan && <span>No factual or computational content needed verification for this topic.</span>}
                 {verificationRan && computationalPassed === false && (
-                  <><strong>Math could not be independently verified.</strong> Simpler, generic examples were used instead. Review before using with students.</>
+                  <><strong>The sample math could not be confirmed two ways before writing.</strong> Look over the examples before using with students.</>
                 )}
                 {verificationRan && computationalPassed !== false && (
                   <><strong style={{ color: NAVY }}>
                     {verificationType === "both" ? "Facts checked by web search and math solved two ways before writing this lesson." : verificationType === "math" ? "Math solved two ways before writing this lesson." : "Facts checked by web search before writing this lesson."}
                   </strong></>
                 )}
+              <MathCheck check={mathCheck} />
               {verificationRan && <CheckNotes notes={verificationNotes} />}
               </div>
               <div style={{ background: "rgba(201,168,76,0.08)", border: `1px solid ${GOLD}`, borderRadius: 10, padding: "14px 16px", marginTop: 12, fontSize: 13, color: "#444", lineHeight: 1.6 }}>
@@ -541,8 +568,8 @@ export default function App() {
             </button>
             <div style={{ textAlign: "center", color: "rgba(255,255,255,0.35)", fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
               {loading
-                ? "This can take up to a minute or two — it's running multiple accuracy checks behind the scenes. No need to refresh or click again."
-                : "Generation includes built-in fact and math verification, so it may take longer than a typical AI tool (up to ~60-90 seconds)."}
+                ? "This can take 2 to 3 minutes — it's running multiple accuracy checks behind the scenes. No need to refresh or click again."
+                : "Generation includes built-in fact and math verification, so it may take longer than a typical AI tool (up to 3 minutes)."}
             </div>
           </div>
         </div>
@@ -567,13 +594,14 @@ export default function App() {
             }}>
               {!verificationRan && <span>No factual or computational content needed verification for this topic.</span>}
               {verificationRan && computationalPassed === false && (
-                <><strong>Math could not be independently verified.</strong> Simpler, generic examples were used instead. Review before using with students.</>
+                <><strong>The sample math could not be confirmed two ways before writing.</strong> Look over the examples before using with students.</>
               )}
               {verificationRan && computationalPassed !== false && (
                 <><strong style={{ color: NAVY }}>
                   {verificationType === "both" ? "Facts checked by web search and math solved two ways before writing this lesson." : verificationType === "math" ? "Math solved two ways before writing this lesson." : "Facts checked by web search before writing this lesson."}
                 </strong></>
               )}
+              <MathCheck check={mathCheck} />
               {verificationRan && <CheckNotes notes={verificationNotes} />}
             </div>
 

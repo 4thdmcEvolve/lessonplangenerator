@@ -53,7 +53,8 @@
 // vercel.json for the actual timeout configuration.
 
 import { loadSubscriber, limitMessage, countGeneration } from './_subscriber.js';
-import { callAnthropic, mathPassed, CHECK_MODEL, WRITE_MODEL, CHECK_FAILED, WRITE_FAILED } from './_anthropic.js';
+import { callAnthropic, mathPassed, CHECK_MODEL, WRITE_MODEL, CHECK_FAILED, WRITE_FAILED, claimsOf, factReport, cleanOutput, teacherNotes } from './_anthropic.js';
+import { checkNumbers } from './_mathcheck.js';
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -63,6 +64,7 @@ export default async function handler(req, res) {
   const { toolkitPassword, subject, grade, topic, duration, learningStyle, standard, extras } = req.body || {};
 
   // ── SUBSCRIBER VALIDATION VIA REDIS ───────────────────────────────────
+  const startedAt = Date.now();
   const sub = await loadSubscriber(toolkitPassword, 'lpg');
   if (sub.error) {
     return res.status(sub.error.status).json({ error: { message: sub.error.message, code: sub.error.code } });
@@ -91,6 +93,8 @@ For each likely claim or example, classify it as exactly one of:
 
 If this topic is purely skills-based with no likely factual or computational content (e.g. brainstorming techniques, creative writing structure, presentation skills), say "NOTHING TO VERIFY."
 
+List at most 6 FACTUAL and 5 COMPUTATIONAL items, choosing the ones the lesson most needs.
+
 LESSON DETAILS:
 ${lessonDescriptor}
 
@@ -112,17 +116,19 @@ or just: NOTHING TO VERIFY`;
     const hasComputational = /COMPUTATIONAL:/i.test(plan);
 
     let factualNotes = "";
+    let passAText = "";
     let computationalNotes = "";
     let computationalPassed = true;
 
     // ── STEP 2a: FACTUAL VERIFICATION (web search) ────────────────────
-    if (hasFactual) {
+    let factsFailed = false;
+    const checkFacts = async () => {
       const factCheckPrompt = `The following are claims a lesson plan will likely need. Verify each via web search.
 
 Check EVERY claim, but report concisely: do NOT explain or describe claims that are simply confirmed accurate. Only give detail on claims that are INCORRECT or that need an important NUANCE a teacher should know before presenting it to students.
 
 CLAIMS TO VERIFY:
-${plan}
+${claimsOf('FACTUAL', plan)}
 
 LESSON CONTEXT (for reference):
 ${lessonDescriptor}
@@ -141,16 +147,16 @@ FLAGGED CLAIMS:
         prompt: factCheckPrompt,
         useWebSearch: true,
       });
-      if (!factResult.ok) return res.status(502).json({ error: { message: CHECK_FAILED } });
-      factualNotes = factResult.text;
-    }
+      if (!factResult.ok) { factsFailed = true; return; }
+      factualNotes = factReport(factResult.text);
+    };
 
     // ── STEP 2b: COMPUTATIONAL VERIFICATION (two method-diverse passes) ─
-    if (hasComputational) {
-      const solvePrompt = `Solve the following computational examples that a lesson plan will likely need, showing full step-by-step work for each. Use the most direct method appropriate to each problem.
+    const checkMath = async () => {
+      const solvePrompt = `Solve the following computational examples that a lesson plan will likely need, with brief working for each. Use the most direct method appropriate to each problem.
 
 COMPUTATIONAL EXAMPLES:
-${plan}
+${claimsOf('COMPUTATIONAL', plan)}
 
 LESSON CONTEXT:
 ${lessonDescriptor}
@@ -158,7 +164,7 @@ ${lessonDescriptor}
 For each problem, output EXACTLY these four lines, in this order, with no line ever left blank:
 Problem: [restate it]
 Method used: [name the method]
-Worked solution: [full steps]
+Worked solution: [key steps only, two lines at most]
 Answer: [the final numeric/algebraic answer — this line is REQUIRED and must always contain the actual answer value, never left blank or cut short]
 
 CRITICAL: Before moving to the next problem, confirm the Answer line for the current problem is complete and contains an actual value. Never end a problem's entry without a filled-in Answer line.`;
@@ -169,7 +175,7 @@ CRITICAL: Before moving to the next problem, confirm the Answer line for the cur
         prompt: solvePrompt,
       });
 
-      const passAText = passA.ok ? passA.text : "";
+      passAText = passA.ok ? passA.text : "";
 
       const verifyPrompt = `Below are solved problems with their answers. Independently verify each answer using a DIFFERENT method than was likely used to solve it originally — for example, if it looks like factoring was used, verify by expanding; if substitution was used to solve, verify by solving directly; if one formula was used, verify with an alternate formula or by working backward from the answer.
 
@@ -181,7 +187,7 @@ ${passAText}
 For each problem, output:
 Problem: [restate it]
 Verification method used: [different from original method]
-Verification work: [show it]
+Verification work: [key steps only, two lines at most]
 Result: CONFIRMED or INCORRECT (if incorrect, state the correct answer)`;
 
       const passB = await callAnthropic({
@@ -197,7 +203,11 @@ Result: CONFIRMED or INCORRECT (if incorrect, state the correct answer)`;
       computationalNotes = computationalPassed
         ? `${passAText}\n\n--- Independently re-verified using a different method: ---\n${passBText}`
         : `Verification found a discrepancy and could not confirm all problems independently. Original work:\n${passAText}\n\nVerification attempt:\n${passBText}`;
-    }
+    };
+
+    // Both checks run at the same time to shorten the wait.
+    await Promise.all([hasFactual && checkFacts(), hasComputational && checkMath()]);
+    if (factsFailed) return res.status(502).json({ error: { message: CHECK_FAILED } });
 
     // ── STEP 3: GENERATE THE LESSON PLAN ───────────────────────────────
     let verificationBlock = "No specific factual or computational content was anticipated for this topic.";
@@ -240,7 +250,7 @@ LENGTH REQUIREMENT:
 COMPLETION REQUIREMENT:
 - You MUST complete ALL 8 sections. Do not stop mid-sentence or skip sections.
 - Every section must have substantive content, not placeholders.
-- Before ending your response, confirm the final section (Extension Activities) is fully written with a complete closing sentence, not cut off mid-thought.
+- Output only the lesson plan. Start with section 1 and stop after section 8. No title block, divider lines, summary, or comments about the plan itself.
 
 ${lessonDescriptor}
 Learning Style Focus: ${learningStyle}
@@ -274,6 +284,7 @@ Be specific, practical, and immediately usable. Complete every section.`;
     // ── DECREMENT USAGE IN REDIS ───────────────────────────────────────
     // Only decrement after a successful generation
 
+    const { text, mathCheck } = await checkNumbers(cleanOutput(genResult.text), startedAt);
     const remaining = await countGeneration(sub);
 
     const verificationType = hasFactual && hasComputational
@@ -285,11 +296,12 @@ Be specific, practical, and immediately usable. Complete every section.`;
       : "none";
 
     return res.status(200).json({
-      text: genResult.text,
+      text,
+      mathCheck,
       verificationRan: hasFactual || hasComputational,
       verificationType,
       computationalPassed: hasComputational ? computationalPassed : null,
-      verificationNotes: verificationBlock,
+      verificationNotes: teacherNotes(factualNotes, passAText),
       remaining,
       limit: sub.limit,
     });

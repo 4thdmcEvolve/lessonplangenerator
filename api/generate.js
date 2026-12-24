@@ -54,7 +54,7 @@
 
 import { loadSubscriber, limitMessage, countGeneration } from './_subscriber.js';
 import { callAnthropic, mathPassed, CHECK_MODEL, WRITE_MODEL, CHECK_FAILED, WRITE_FAILED, claimsOf, factReport, cleanOutput, teacherNotes } from './_anthropic.js';
-import { checkNumbers } from './_mathcheck.js';
+import { finishText } from './_review.js';
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -284,7 +284,7 @@ Be specific, practical, and immediately usable. Complete every section.`;
     // ── DECREMENT USAGE IN REDIS ───────────────────────────────────────
     // Only decrement after a successful generation
 
-    const { text, mathCheck } = await checkNumbers(cleanOutput(genResult.text), startedAt);
+    const { text, mathCheck, readNote } = await finishText(cleanOutput(genResult.text), startedAt);
     const remaining = await countGeneration(sub);
 
     const verificationType = hasFactual && hasComputational
@@ -301,7 +301,7 @@ Be specific, practical, and immediately usable. Complete every section.`;
       verificationRan: hasFactual || hasComputational,
       verificationType,
       computationalPassed: hasComputational ? computationalPassed : null,
-      verificationNotes: teacherNotes(factualNotes, passAText),
+      verificationNotes: [readNote, teacherNotes(factualNotes, passAText)].filter(Boolean).join('\n\n'),
       remaining,
       limit: sub.limit,
     });

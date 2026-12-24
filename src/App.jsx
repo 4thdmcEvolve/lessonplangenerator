@@ -447,7 +447,7 @@ export default function App() {
                   </strong></>
                 )}
               <MathCheck check={mathCheck} />
-              {verificationRan && <CheckNotes notes={verificationNotes} />}
+              <CheckNotes notes={verificationNotes} />
               </div>
               <div style={{ background: "rgba(201,168,76,0.08)", border: `1px solid ${GOLD}`, borderRadius: 10, padding: "14px 16px", marginTop: 12, fontSize: 13, color: "#444", lineHeight: 1.6 }}>
                 <strong style={{ color: NAVY }}>Need differentiation strategies for this lesson?</strong> Paste this lesson plan into the{" "}
@@ -606,7 +606,7 @@ export default function App() {
                 </strong></>
               )}
               <MathCheck check={mathCheck} />
-              {verificationRan && <CheckNotes notes={verificationNotes} />}
+              <CheckNotes notes={verificationNotes} />
             </div>
 
             <div style={{ background: "rgba(201,168,76,0.08)", border: `1px solid ${GOLD}`, borderRadius: 10, padding: "14px 16px", marginTop: 12, fontSize: 13, color: "#444", lineHeight: 1.6 }}>
